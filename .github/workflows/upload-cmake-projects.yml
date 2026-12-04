@@ -1,0 +1,96 @@
+name: Request R365 project upload
+
+on:
+  push:
+    branches:
+      - public-main
+      - release
+    paths:
+      - "software-building-blocks/smooth-lighting/examples/vscode/**"
+      - "software-building-blocks/smooth-lighting/metadata.r365.xml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target R365 environment
+        required: true
+        default: Dev
+        type: choice
+        options: [Dev, UAT, Prod]
+      dry_run:
+        description: Do not upload or mutate R365 data
+        required: true
+        default: true
+        type: boolean
+      upload_scope:
+        description: Upload all projects or only changed projects
+        required: true
+        default: all
+        type: choice
+        options: [all, changed]
+
+permissions:
+  contents: read
+
+jobs:
+  request-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create token for private R365 repository
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.R365_GITHUB_APP_ID }}
+          private-key: ${{ secrets.R365_GITHUB_APP_PRIVATE_KEY }}
+          owner: renesas
+          repositories: r365_upload_script
+
+      - name: Dispatch private R365 workflow
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          SOURCE_REF: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_SCOPE: ${{ inputs.upload_scope }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            target_environment="${INPUT_ENVIRONMENT:-Dev}"
+            dry_run="${INPUT_DRY_RUN:-true}"
+            upload_scope="${INPUT_SCOPE:-all}"
+          else
+            target_environment="Dev"
+            dry_run="false"
+            upload_scope="changed"
+          fi
+
+          jq -n \
+            --arg repo "$SOURCE_REPOSITORY" \
+            --arg sha "$SOURCE_SHA" \
+            --arg before "$BEFORE_SHA" \
+            --arg ref "$SOURCE_REF" \
+            --arg environment "$target_environment" \
+            --arg dry_run "$dry_run" \
+            --arg scope "$upload_scope" \
+            '{
+              event_type: "r365-project-upload",
+              client_payload: {
+                source_repository: $repo,
+                source_sha: $sha,
+                before_sha: $before,
+                source_ref: $ref,
+                environment: $environment,
+                dry_run: $dry_run,
+                upload_scope: $scope
+              }
+            }' > dispatch.json
+
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            /repos/renesas/r365_upload_script/dispatches \
+            --input dispatch.json
