@@ -48,6 +48,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SBB_PATH: software-building-blocks/smooth-lighting
           SOURCE_REPOSITORY: ${{ github.repository }}
           SOURCE_SHA: ${{ github.sha }}
           BEFORE_SHA: ${{ github.event.before }}
@@ -70,6 +71,7 @@ jobs:
           fi
 
           jq -n \
+            --arg sbb_path "$SBB_PATH" \
             --arg repo "$SOURCE_REPOSITORY" \
             --arg sha "$SOURCE_SHA" \
             --arg before "$BEFORE_SHA" \
@@ -81,6 +83,7 @@ jobs:
               event_type: "r365-project-upload",
               client_payload: {
                 source_repository: $repo,
+                sbb_path: $sbb_path,
                 source_sha: $sha,
                 before_sha: $before,
                 source_ref: $ref,
