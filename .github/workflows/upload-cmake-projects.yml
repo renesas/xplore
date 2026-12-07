@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - public-main
       - release
     paths:
       - "software-building-blocks/smooth-lighting/examples/vscode/**"
