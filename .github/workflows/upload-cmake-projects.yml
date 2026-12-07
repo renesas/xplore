@@ -3,7 +3,7 @@ name: Request R365 project upload
 on:
   push:
     branches:
-      - public-main
+      - main
       - release
     paths:
       - "software-building-blocks/smooth-lighting/examples/vscode/**"
