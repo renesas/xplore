@@ -102,7 +102,7 @@ jobs:
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             target_environment="${INPUT_ENVIRONMENT:-Dev}"
             dry_run="${INPUT_DRY_RUN:-true}"
-            upload_scope="${INPUT_SCOPE:-all}"
+            upload_scope="${INPUT_SCOPE:-changed}"
           else
             target_environment="Dev"
             dry_run="false"
