@@ -1,14 +1,12 @@
 name: Request R365 project upload
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  push:
     branches:
       - main
     paths:
       - 'software-building-blocks/smooth-lighting'
-      - 'software-building-blocks/smooth-lighting/examples/vscode/**'
-      - 'software-building-blocks/smooth-lighting/metadata.r365.xml'
+
   workflow_dispatch:
     inputs:
       environment:
@@ -51,24 +49,23 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           SBB_PATH: software-building-blocks/smooth-lighting
           SOURCE_REPOSITORY: ${{ github.repository }}
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          BEFORE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          SOURCE_REF: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_ENVIRONMENT: ${{ inputs.environment }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_SCOPE: ${{ inputs.upload_scope }}
         run: |
           set -euo pipefail
-
-          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             target_environment="${INPUT_ENVIRONMENT:-Dev}"
             dry_run="${INPUT_DRY_RUN:-true}"
             upload_scope="${INPUT_SCOPE:-all}"
           else
-            target_environment='Dev'
-            dry_run='true'
-            upload_scope='all'
+            target_environment="Dev"
+            dry_run="false"
+            upload_scope="all"
           fi
 
           jq -n \
@@ -95,6 +92,6 @@ jobs:
             }' > dispatch.json
 
           gh api --method POST \
-            -H 'Accept: application/vnd.github+json' \
+            -H "Accept: application/vnd.github+json" \
             /repos/renesas/r365_upload_script/dispatches \
             --input dispatch.json
