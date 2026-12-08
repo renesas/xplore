@@ -106,7 +106,7 @@ jobs:
           else
             target_environment="Dev"
             dry_run="false"
-            upload_scope="all"
+            upload_scope="changed"
           fi
 
           while IFS= read -r SBB_PATH; do
