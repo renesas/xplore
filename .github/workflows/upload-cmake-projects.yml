@@ -2,12 +2,11 @@ name: Request project upload
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
-      - 'software-building-blocks/**'
-      - 'metadata.r365.xml'
-      - 'examples/**'
-      - '.github/workflows/upload-cmake-projects.yml'
+      - 'software-building-blocks/smooth-lighting'
+
   workflow_dispatch:
     inputs:
       environment:
@@ -27,63 +26,15 @@ on:
         default: changed
         type: choice
         options: [all, changed]
+
 permissions:
   contents: read
+
 jobs:
   request-upload:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Discover SBB metadata locations
-        id: discover
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          SOURCE_SHA: ${{ github.sha }}
-          INPUT_SCOPE: ${{ inputs.upload_scope }}
-        run: |
-          set -euo pipefail
-          : > /tmp/sbb_paths
-          # Standalone SBB repositories keep metadata at the repository root.
-          if [[ -f metadata.r365.xml ]]; then
-            echo '.' >> /tmp/sbb_paths
-          fi
-          # Monorepos keep metadata at each SBB directory root.
-          if [[ -d software-building-blocks ]]; then
-            find software-building-blocks -mindepth 2 -maxdepth 2 -type f -name metadata.r365.xml -printf '%h\n' >> /tmp/sbb_paths
-          fi
-          sort -u -o /tmp/sbb_paths /tmp/sbb_paths
-          if [[ "$EVENT_NAME" == "push" || "${INPUT_SCOPE:-changed}" == "changed" ]]; then
-            : > /tmp/changed_files
-            if [[ -n "${BEFORE_SHA:-}" && ! "$BEFORE_SHA" =~ ^0+$ ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-              git diff --name-only "$BEFORE_SHA" "$SOURCE_SHA" > /tmp/changed_files
-            elif [[ "$EVENT_NAME" == "push" ]]; then
-              git diff-tree --no-commit-id --name-only -r "$SOURCE_SHA" > /tmp/changed_files
-            else
-              # No push range exists for manual dispatch; include all SBBs.
-              echo 'No change range available; including all discovered SBBs.'
-            fi
-            if [[ -s /tmp/changed_files ]]; then
-              cp /tmp/sbb_paths /tmp/all_sbb_paths
-              : > /tmp/sbb_paths
-              while IFS= read -r sbb_path; do
-                if [[ "$sbb_path" == '.' ]] || grep -Fq "${sbb_path}/" /tmp/changed_files; then
-                  echo "$sbb_path" >> /tmp/sbb_paths
-                fi
-              done < /tmp/all_sbb_paths
-            fi
-          fi
-          echo 'paths<<EOF' >> "$GITHUB_OUTPUT"
-          cat /tmp/sbb_paths >> "$GITHUB_OUTPUT"
-          echo 'EOF' >> "$GITHUB_OUTPUT"
-          echo 'Discovered SBB paths:'
-          cat /tmp/sbb_paths
       - name: Create access for private repository
-        if: steps.discover.outputs.paths != ''
         id: app-token
         uses: actions/create-github-app-token@v2
         with:
@@ -91,12 +42,12 @@ jobs:
           private-key: ${{ secrets.R365_GITHUB_APP_PRIVATE_KEY }}
           owner: renesas
           repositories: r365_upload_script
+
       - name: Dispatch private upload workflow
-        if: steps.discover.outputs.paths != ''
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          SBB_PATHS: ${{ steps.discover.outputs.paths }}
+          SBB_PATH: software-building-blocks/smooth-lighting
           SOURCE_REPOSITORY: ${{ github.repository }}
           SOURCE_SHA: ${{ github.sha }}
           BEFORE_SHA: ${{ github.event.before }}
@@ -107,28 +58,40 @@ jobs:
           INPUT_SCOPE: ${{ inputs.upload_scope }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             target_environment="${INPUT_ENVIRONMENT:-Dev}"
             dry_run="${INPUT_DRY_RUN:-true}"
-            upload_scope="${INPUT_SCOPE:-changed}"
+            upload_scope="${INPUT_SCOPE:-all}"
           else
-            target_environment='Dev'
-            dry_run='false'
-            upload_scope='all'
+            target_environment="Dev"
+            dry_run="false"
+            upload_scope="all"
           fi
-          while IFS= read -r sbb_path; do
-            [[ -n "$sbb_path" ]] || continue
-            echo "Dispatching SBB path: $sbb_path"
-            jq -n \
-              --arg sbb_path "$sbb_path" \
-              --arg repo "$SOURCE_REPOSITORY" \
-              --arg sha "$SOURCE_SHA" \
-              --arg before "$BEFORE_SHA" \
-              --arg ref "$SOURCE_REF" \
-              --arg environment "$target_environment" \
-              --arg dry_run "$dry_run" \
-              --arg scope "$upload_scope" \
-              '{event_type:"r365-project-upload",client_payload:{source_repository:$repo,sbb_path:$sbb_path,source_sha:$sha,before_sha:$before,source_ref:$ref,environment:$environment,dry_run:$dry_run,upload_scope:$scope}}' > /tmp/dispatch.json
-            gh api --method POST -H 'Accept: application/vnd.github+json' \
-              /repos/renesas/r365_upload_script/dispatches --input /tmp/dispatch.json
-          done <<< "$SBB_PATHS"
+
+          jq -n \
+            --arg sbb_path "$SBB_PATH" \
+            --arg repo "$SOURCE_REPOSITORY" \
+            --arg sha "$SOURCE_SHA" \
+            --arg before "$BEFORE_SHA" \
+            --arg ref "$SOURCE_REF" \
+            --arg environment "$target_environment" \
+            --arg dry_run "$dry_run" \
+            --arg scope "$upload_scope" \
+            '{
+              event_type: "r365-project-upload",
+              client_payload: {
+                source_repository: $repo,
+                sbb_path: $sbb_path,
+                source_sha: $sha,
+                before_sha: $before,
+                source_ref: $ref,
+                environment: $environment,
+                dry_run: $dry_run,
+                upload_scope: $scope
+              }
+            }' > dispatch.json
+
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            /repos/renesas/r365_upload_script/dispatches \
+            --input dispatch.json
