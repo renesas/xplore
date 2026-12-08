@@ -2,10 +2,12 @@ name: Request project upload
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'software-building-blocks/**'
+      - 'metadata.r365.xml'
+      - 'examples/**'
+      - '.github/workflows/upload-cmake-projects.yml'
   workflow_dispatch:
     inputs:
       environment:
@@ -31,11 +33,11 @@ jobs:
   request-upload:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Identify SBB directories
+      - name: Discover SBB metadata locations
         id: discover
         shell: bash
         env:
@@ -45,19 +47,41 @@ jobs:
           INPUT_SCOPE: ${{ inputs.upload_scope }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" && "${INPUT_SCOPE:-changed}" == "all" ]]; then
-            find software-building-blocks -mindepth 2 -maxdepth 2 -name metadata.r365.xml -printf '%h\n' | sort -u > /tmp/sbb_paths
-          else
-            if [[ -n "${BEFORE_SHA:-}" && ! "$BEFORE_SHA" =~ ^0+$ ]] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+          : > /tmp/sbb_paths
+          # Standalone SBB repositories keep metadata at the repository root.
+          if [[ -f metadata.r365.xml ]]; then
+            echo '.' >> /tmp/sbb_paths
+          fi
+          # Monorepos keep metadata at each SBB directory root.
+          if [[ -d software-building-blocks ]]; then
+            find software-building-blocks -mindepth 2 -maxdepth 2 -type f -name metadata.r365.xml -printf '%h\n' >> /tmp/sbb_paths
+          fi
+          sort -u -o /tmp/sbb_paths /tmp/sbb_paths
+          if [[ "$EVENT_NAME" == "push" || "${INPUT_SCOPE:-changed}" == "changed" ]]; then
+            : > /tmp/changed_files
+            if [[ -n "${BEFORE_SHA:-}" && ! "$BEFORE_SHA" =~ ^0+$ ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
               git diff --name-only "$BEFORE_SHA" "$SOURCE_SHA" > /tmp/changed_files
+            elif [[ "$EVENT_NAME" == "push" ]]; then
+              git diff-tree --no-commit-id --name-only -r "$SOURCE_SHA" > /tmp/changed_files
             else
-              git show --pretty='' --name-only "$SOURCE_SHA" > /tmp/changed_files
+              # No push range exists for manual dispatch; include all SBBs.
+              echo 'No change range available; including all discovered SBBs.'
             fi
-            awk -F/ '$1=="software-building-blocks" && NF>=3 {print $1 "/" $2}' /tmp/changed_files | sort -u > /tmp/sbb_paths
+            if [[ -s /tmp/changed_files ]]; then
+              cp /tmp/sbb_paths /tmp/all_sbb_paths
+              : > /tmp/sbb_paths
+              while IFS= read -r sbb_path; do
+                if [[ "$sbb_path" == '.' ]] || grep -Fq "${sbb_path}/" /tmp/changed_files; then
+                  echo "$sbb_path" >> /tmp/sbb_paths
+                fi
+              done < /tmp/all_sbb_paths
+            fi
           fi
           echo 'paths<<EOF' >> "$GITHUB_OUTPUT"
           cat /tmp/sbb_paths >> "$GITHUB_OUTPUT"
           echo 'EOF' >> "$GITHUB_OUTPUT"
+          echo 'Discovered SBB paths:'
+          cat /tmp/sbb_paths
       - name: Create access for private repository
         if: steps.discover.outputs.paths != ''
         id: app-token
@@ -67,7 +91,7 @@ jobs:
           private-key: ${{ secrets.R365_GITHUB_APP_PRIVATE_KEY }}
           owner: renesas
           repositories: r365_upload_script
-      - name: Dispatch private upload workflow for each SBB
+      - name: Dispatch private upload workflow
         if: steps.discover.outputs.paths != ''
         shell: bash
         env:
@@ -83,21 +107,18 @@ jobs:
           INPUT_SCOPE: ${{ inputs.upload_scope }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
             target_environment="${INPUT_ENVIRONMENT:-Dev}"
             dry_run="${INPUT_DRY_RUN:-true}"
             upload_scope="${INPUT_SCOPE:-changed}"
           else
-            target_environment="Dev"
-            dry_run="false"
-            upload_scope="all"
+            target_environment='Dev'
+            dry_run='false'
+            upload_scope='all'
           fi
           while IFS= read -r sbb_path; do
             [[ -n "$sbb_path" ]] || continue
-            if [[ ! -f "$sbb_path/metadata.r365.xml" ]]; then
-              echo "Skipping $sbb_path: metadata.r365.xml not found"
-              continue
-            fi
+            echo "Dispatching SBB path: $sbb_path"
             jq -n \
               --arg sbb_path "$sbb_path" \
               --arg repo "$SOURCE_REPOSITORY" \
@@ -108,7 +129,6 @@ jobs:
               --arg dry_run "$dry_run" \
               --arg scope "$upload_scope" \
               '{event_type:"r365-project-upload",client_payload:{source_repository:$repo,sbb_path:$sbb_path,source_sha:$sha,before_sha:$before,source_ref:$ref,environment:$environment,dry_run:$dry_run,upload_scope:$scope}}' > /tmp/dispatch.json
-            gh api --method POST -H "Accept: application/vnd.github+json" \
+            gh api --method POST -H 'Accept: application/vnd.github+json' \
               /repos/renesas/r365_upload_script/dispatches --input /tmp/dispatch.json
-            echo "Dispatched $sbb_path"
           done <<< "$SBB_PATHS"
