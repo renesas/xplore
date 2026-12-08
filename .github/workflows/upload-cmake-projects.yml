@@ -1,4 +1,4 @@
-name: Request R365 project upload
+name: Request project upload
 
 on:
   push:
@@ -10,20 +10,20 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Target R365 environment
+        description: Target environment
         required: true
         default: Dev
         type: choice
         options: [Dev, UAT, Prod]
       dry_run:
-        description: Do not upload or mutate R365 data
+        description: Do not upload or mutate data
         required: true
         default: true
         type: boolean
       upload_scope:
         description: Upload all projects or only changed projects
         required: true
-        default: all
+        default: changed
         type: choice
         options: [all, changed]
 
@@ -34,7 +34,7 @@ jobs:
   request-upload:
     runs-on: ubuntu-latest
     steps:
-      - name: Create token for private R365 repository
+      - name: Create access for private repository
         id: app-token
         uses: actions/create-github-app-token@v2
         with:
@@ -43,7 +43,7 @@ jobs:
           owner: renesas
           repositories: r365_upload_script
 
-      - name: Dispatch private R365 workflow
+      - name: Dispatch private upload workflow
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
