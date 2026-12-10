@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -76,7 +76,7 @@ jobs:
       - name: Create access for private repository
         if: steps.sbb.outputs.paths != '' 
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.R365_GITHUB_APP_ID }}
           private-key: ${{ secrets.R365_GITHUB_APP_PRIVATE_KEY }}
