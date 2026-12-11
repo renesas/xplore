@@ -40,7 +40,7 @@ body:
     attributes:
       label: SBB Marketing Name
       description: Name of the full SBBs title. This should be provided from marketing, or at a minimum approved by marketing.
-      placeholder: "smooth-lighting"
+      placeholder: "Smooth Lighting Control"
     validations:
       required: true
 
