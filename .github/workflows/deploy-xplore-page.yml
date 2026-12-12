@@ -8,7 +8,7 @@ on:
       - 'index.html'
       - 'projects.html'
       - 'media/**'
-      - '.github/workflows/deploy-pages.yml'
+      - '.github/workflows/deploy-xplore-page.yml'
   workflow_dispatch:
 
 permissions:
