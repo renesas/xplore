@@ -33,11 +33,25 @@ if [[ -z "$(ls -A "$SUBMODULE_DIR/examples/vscode" 2>/dev/null)" ]]; then
   echo "$BASENAME doesn't have an examples/vscode directory with files in it."
   status=1
 else
+  # hex check
   HEX_EXISTS="$(find "$SUBMODULE_DIR/examples/vscode" -name '*.hex' | wc -l)"
   if [[ $HEX_EXISTS == 0 ]]; then
     echo "$BASENAME doesn't have hex files"
     status=1
   fi;
+
+  # README check
+  for PROJECT in "$SUBMODULE_DIR"/examples/vscode/*; do
+    if [[ -s "$PROJECT/README.md" && -s "$SUBMODULE_DIR/README.md" ]]; then
+      README_COMP=$(cmp --silent "$SUBMODULE_DIR"/README.md "$PROJECT"/README.md)
+      if [[ $README_COMP != 0 ]]; then
+        echo "$BASENAME has a README.md, but its example projects have a README with different content from the base README.md."
+        status=1
+        break
+      fi;
+    fi;
+  done;
+  
 fi
 
 HAS_PES_WORD="$(find "$SUBMODULE_DIR" \( -iname '*.md' -o -iname "*.txt" -o -iname "*.xml" \) -execdir grep "\bPES\b" {} + | wc -c)"
