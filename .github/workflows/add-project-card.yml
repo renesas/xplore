@@ -1,0 +1,150 @@
+name: "🗃️ Add SBB Project Card"
+run-name: Add project cards for newly merged SBBs
+
+# Run after new submodules are pushed to main, not while the PR is under review.
+# Pushes authenticated with a PAT trigger this workflow; GITHUB_TOKEN pushes do not.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'software-building-blocks/**'
+      - '.gitmodules'
+  workflow_dispatch:
+    inputs:
+      before_sha:
+        description: 'Optional previous commit SHA (default HEAD^ for manual runs)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  add-project-card:
+    name: Add projects.html card
+    runs-on: ubuntu-latest
+    concurrency:
+      group: xplore-project-card-main
+      cancel-in-progress: false
+    env:
+      PROJECTS_HTML: projects.html
+      ISSUE_LABEL: sbb-submission
+      GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: false
+          persist-credentials: true
+          token: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
+
+      - name: Find newly added SBBs
+        id: find
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          MANUAL_BEFORE: ${{ inputs.before_sha }}
+          AFTER_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          added="$RUNNER_TEMP/added-sbbs.txt"
+          : > "$added"
+          # On push, compare the full pushed range, including merge commits.
+          # A manual run defaults to the preceding commit unless supplied a SHA.
+          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
+            before="${MANUAL_BEFORE:-HEAD^}"
+          else
+            before="$BEFORE_SHA"
+          fi
+          after="$AFTER_SHA"
+          if [[ "$before" =~ ^0+$ ]]; then
+            echo 'No prior commit in push event; skipping initial branch creation.'
+            echo 'any=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git rev-parse --verify "${before}^{commit}" >/dev/null
+          git rev-parse --verify "${after}^{commit}" >/dev/null
+          # Only newly added gitlinks; submodule pointer updates are excluded.
+          git diff --raw --no-renames "$before" "$after" -- software-building-blocks/ |
+            awk '$1 == ":000000" && $2 == "160000" {print $6}' | sort -u > "$added"
+          echo 'Newly added SBBs:'
+          cat "$added"
+          if [[ ! -s "$added" ]]; then
+            echo 'any=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'any=true' >> "$GITHUB_OUTPUT"
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          echo "after=$after" >> "$GITHUB_OUTPUT"
+
+          # Associate each added gitlink with exactly one merged PR in the push range.
+          # Squash merges are supported via commits/{sha}/pulls.
+          : > "$RUNNER_TEMP/prs.ndjson"
+          while IFS= read -r sha; do
+            [[ -n "$sha" ]] || continue
+            gh api --paginate "repos/$REPO/commits/$sha/pulls?per_page=100" --jq '.[]' \
+              >> "$RUNNER_TEMP/prs.ndjson"
+          done < <(git rev-list --reverse "$before..$after")
+          jq -s 'unique_by(.number)' "$RUNNER_TEMP/prs.ndjson" > "$RUNNER_TEMP/prs.json"
+          python3 .github/scripts/select-card-issues.py \
+            --prs "$RUNNER_TEMP/prs.json" --dirs "$added" \
+            --output "$RUNNER_TEMP/linked-prs.json"
+          # Retrieve only the explicitly linked issues, not all approved submissions.
+          jq -r '.[].issue' "$RUNNER_TEMP/linked-prs.json" | sort -un | while read -r n; do
+            gh issue view "$n" --repo "$REPO" --json number,body,labels
+          done | jq -s . > "$RUNNER_TEMP/linked-issues.json"
+
+      - name: Generate cards
+        if: steps.find.outputs.any == 'true'
+        run: |
+          set -euo pipefail
+          while IFS= read -r dir; do
+            [[ -n "$dir" ]] || continue
+            echo "::group::Card for $dir"
+            key="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
+                   awk -v p="$dir" '$2 == p {print $1}')"
+            [[ -n "$key" ]] || { echo "::error::$dir is not listed in .gitmodules"; exit 1; }
+            url="$(git config -f .gitmodules "${key%.path}.url")"
+            python3 .github/scripts/add-project-card.py \
+              --sbb-dir "$dir" \
+              --before-sha "${{ steps.find.outputs.before }}" \
+              --after-sha "${{ steps.find.outputs.after }}" \
+              --submodule-url "$url" \
+              --issues "$RUNNER_TEMP/linked-issues.json" \
+              --issue-number "$(jq -r --arg dir "$dir" '.[] | select(.dir == $dir) | .issue' "$RUNNER_TEMP/linked-prs.json")" \
+              --matched-issue-output "$RUNNER_TEMP/issue-${dir##*/}.txt" \
+              --projects-html "$PROJECTS_HTML"
+            echo '::endgroup::'
+          done < "$RUNNER_TEMP/added-sbbs.txt"
+
+      - name: Commit, push and close completed submissions
+        if: steps.find.outputs.any == 'true'
+        env:
+          PUSH_PAT: ${{ secrets.AUTO_MERGE_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ -n "$PUSH_PAT" ]] || { echo '::error::AUTO_MERGE_TOKEN required'; exit 1; }
+          if git diff --quiet -- "$PROJECTS_HTML"; then
+            echo 'projects.html already up to date.'
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- "$PROJECTS_HTML"
+            git commit -m 'Add Xplore project card(s) for new SBB submission(s)'
+            git push origin HEAD:refs/heads/main
+          fi
+          for f in "$RUNNER_TEMP"/issue-*.txt; do
+            [[ -f "$f" ]] || continue
+            gh issue close "$(cat "$f")" --repo "$REPO" \
+              --comment 'SBB merged and Xplore project card published.'
+          done

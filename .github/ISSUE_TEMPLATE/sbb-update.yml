@@ -1,0 +1,39 @@
+name: SBB Update Request
+description: Request an exact commit for an existing SBB; no automatic merge.
+title: '[SBB Update]: '
+labels: [sbb-update]
+body:
+  - type: markdown
+    attributes:
+      value: 'Select a candidate from the dashboard or enter an exact SHA. Maintainers approve and merge manually.'
+  - type: input
+    id: sbb
+    attributes:
+      label: SBB Repo Name
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: GitHub Repository URL
+    validations:
+      required: true
+  - type: input
+    id: branch
+    attributes:
+      label: Release Branch
+    validations:
+      required: true
+  - type: input
+    id: sha
+    attributes:
+      label: Commit SHA
+      description: Exact full 40-character SHA; older commits and rollbacks supported.
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Update Description
+    validations:
+      required: true

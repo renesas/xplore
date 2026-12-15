@@ -2,7 +2,8 @@
 """Add an Xplore project card to projects.html for an approved SBB submission.
 
 Inputs
-  --sbb-dir         Submodule path being added, e.g. software-building-blocks/smooth-lighting
+  --sbb-dir         Newly added submodule path (workflow verifies its creation),
+                    e.g. software-building-blocks/smooth-lighting
   --issues          One or more JSON files: [{"number": 12, "body": "<issue form body>"}, ...]
                     The first issue whose "Xplore Submodule Directory" equals --sbb-dir wins.
   --submodule-url   (optional) The URL the submodule actually points at. Must match the
@@ -14,6 +15,7 @@ Behaviour
   * <h3>      <- "SBB Marketing Name" from the issue form
   * href      <- "GitHub.io Document URL" from the issue form
   * <p>       <- same boilerplate as the existing application-project cards
+  * Only invoked for newly created submodules (verified against before/after commits).
   * Idempotent: if a card with the same documentation URL exists, nothing changes.
   * The file is patched as text (not re-serialised) so the PR diff is just the new card.
 
@@ -44,7 +46,7 @@ BOARD_RE = re.compile(r"^FPB-(RA[0-9A-Z]{3,5})$")
 GRID_OPEN_RE = re.compile(r'<div\b[^>]*\bid="project-grid"[^>]*>')
 
 # Issue-form field labels (must match sbb-submission.yml)
-F_NAME = "SBB Name"
+F_NAME = "SBB Repo Name"
 F_REPO = "GitHub Repository URL"
 F_LONGNAME = "SBB Marketing Name"
 F_DOCURL = "GitHub.io Document URL"
@@ -75,13 +77,23 @@ def norm_dir(path):
     return path.strip().strip("/")
 
 
-def find_issue(issue_files, sbb_dir):
-    for f in issue_files:
-        for issue in json.loads(Path(f).read_text()):
-            fields = parse_form(issue.get("body") or "")
-            if norm_dir(fields.get(F_DIR, "")) == norm_dir(sbb_dir):
-                return issue["number"], fields
-    return None, None
+def find_issue(issue_files, sbb_dir, issue_number):
+    """Use the single issue explicitly linked to the merged PR, never directory search."""
+    candidates = [issue for file in issue_files for issue in json.loads(Path(file).read_text())]
+    matches = [issue for issue in candidates if issue.get("number") == issue_number]
+    if len(matches) != 1:
+        fail(f"Expected issue #{issue_number} exactly once; found {len(matches)}")
+    issue = matches[0]
+    labels = {label["name"] for label in issue.get("labels", [])}
+    if "sbb-submission" not in labels:
+        fail(f"Issue #{issue_number} is not an SBB submission")
+    fields = parse_form(issue.get("body") or "")
+    requested = norm_dir(fields.get(F_DIR, ""))
+    if not requested:
+        requested = f"software-building-blocks/{fields.get(F_NAME, '').strip()}"
+    if requested != norm_dir(sbb_dir):
+        fail(f"Issue #{issue_number} targets {requested}, not {sbb_dir}")
+    return issue_number, fields
 
 
 def parse_repo(url):
@@ -134,15 +146,49 @@ def insert_card(page, card, href):
     return page[:line_start] + indented + page[line_start:]
 
 
+
+def is_new_submodule(before, after, path):
+    """Require a new gitlink and a newly registered .gitmodules path."""
+    import subprocess
+
+    def git(*args, check=True):
+        result = subprocess.run(["git", *args], text=True, capture_output=True)
+        if check and result.returncode:
+            fail(f"git {' '.join(args)}: {result.stderr.strip()}")
+        return result.stdout if result.returncode == 0 else ""
+
+    old = git("ls-tree", before, "--", path)
+    new = git("ls-tree", after, "--", path)
+    if old.strip() or not new.startswith("160000 commit "):
+        return False
+
+    def paths(rev):
+        content = git("show", f"{rev}:.gitmodules", check=False)
+        import tempfile
+        with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8") as tmp:
+            tmp.write(content)
+            tmp.flush()
+            lines = git("config", "-f", tmp.name, "--get-regexp", r"^submodule\..*\.path$", check=False)
+        return {line.split(None, 1)[1].strip() for line in lines.splitlines() if len(line.split(None, 1)) == 2}
+
+    return path not in paths(before) and path in paths(after)
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sbb-dir", required=True)
+    ap.add_argument("--before-sha", required=True)
+    ap.add_argument("--after-sha", required=True)
     ap.add_argument("--issues", nargs="+", required=True)
+    ap.add_argument("--issue-number", type=int, required=True)
+    ap.add_argument("--matched-issue-output")
     ap.add_argument("--submodule-url")
     ap.add_argument("--projects-html", default="projects.html")
     args = ap.parse_args()
+    if not is_new_submodule(args.before_sha, args.after_sha, args.sbb_dir):
+        print(f"Skipping {args.sbb_dir}: not a newly created submodule in this push.")
+        return
 
-    number, fields = find_issue(args.issues, args.sbb_dir)
+    number, fields = find_issue(args.issues, args.sbb_dir, args.issue_number)
     if not fields:
         fail(
             f"No sbb-submission issue has 'Xplore Submodule Directory' = {args.sbb_dir}. "
@@ -150,6 +196,8 @@ def main():
             "directory in the issue matches the submodule path."
         )
     print(f"Using issue #{number} for {args.sbb_dir}")
+    if args.matched_issue_output:
+        Path(args.matched_issue_output).write_text(str(number) + "\n")
 
     repo = parse_repo(fields.get(F_REPO, ""))
     if not repo:

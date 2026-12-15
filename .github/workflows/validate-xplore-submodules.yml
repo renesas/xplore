@@ -1,4 +1,4 @@
-name: xplore-submodule-validation
+name: "🔍 Validate Xplore SBB Submodules"
 run-name: Validate Xplore SBB submodules
 
 on:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout without submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: false
@@ -43,10 +43,28 @@ jobs:
               awk '($1 == ":000000" || $1 == ":160000") && $2 == "160000" {print $6}' > "$list"
           fi
           sort -u -o "$list" "$list"
+          if [[ "$EVENT_NAME" == pull_request && "${{ github.head_ref }}" == automation/sbb-issue-* && ! -s "$list" ]]; then
+            echo '::error::Approved SBB PR must add a gitlink'; exit 1
+          fi
           echo 'Selected SBBs:'
           cat "$list"
           echo "list=$list" >> "$GITHUB_OUTPUT"
 
+      - name: Guard requested updates against stale base
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'automation/sbb-update-issue-')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            old="$(git rev-parse "$BASE_SHA:$path")"
+            proposed="$(git rev-parse "$HEAD_SHA:$path")"
+            [[ "$old" != "$proposed" ]] || { echo "::error::$path has no change"; exit 1; }
+            echo "[CHECK] $path $old -> $proposed"
+          done < "${{ steps.select.outputs.list }}"
+          echo '::notice::Require branch to be up to date before merging; this check alone does not protect against a later main update.'
       - name: Initialize and validate selected SBBs
         env:
           SBB_LIST: ${{ steps.select.outputs.list }}
@@ -56,34 +74,45 @@ jobs:
           failed=0
           total=0
           results="$RUNNER_TEMP/sbb-results.txt"
+          errors="$RUNNER_TEMP/sbb-errors.txt"
           : > "$results"
+          : > "$errors"
+
+          # Validate every selected SBB, retaining diagnostic messages even on failure.
           while IFS= read -r dir; do
             [[ -n "$dir" ]] || continue
             total=$((total + 1))
             name="${dir##*/}"
+            log="$RUNNER_TEMP/sbb-validation-$total.log"
             echo "::group::Validating $name"
             if [[ "$dir" != software-building-blocks/* ]]; then
-              echo "Invalid SBB path: $dir"
+              printf '[FAIL] %s: invalid SBB path: %s\n' "$name" "$dir" > "$log"
               result=1
-            elif ! git submodule update --init --recursive -- "$dir"; then
-              echo "Failed to initialize $name"
-              result=1
-            elif bash ./.github/scripts/validate-sbb-directory.sh "$dir"; then
-              result=0
+            elif git submodule update --init --recursive -- "$dir" > "$log" 2>&1; then
+              if bash ./.github/scripts/validate-sbb-directory.sh "$dir" >> "$log" 2>&1; then
+                result=0
+              else
+                result=1
+              fi
             else
+              printf '[FAIL] %s: submodule initialization failed\n' "$name" >> "$log"
               result=1
             fi
+            cat "$log"
             if [[ "$result" -eq 0 ]]; then
               echo "PASS: $name"
-              printf 'PASS | %s\n' "$name" >> "$results"
+              printf 'PASS|%s\n' "$name" >> "$results"
               passed=$((passed + 1))
             else
               echo "FAIL: $name"
-              printf 'FAIL | %s\n' "$name" >> "$results"
+              printf 'FAIL|%s\n' "$name" >> "$results"
               failed=$((failed + 1))
+              # Include each failed check, not just the overall failure marker.
+              awk -v name="$name" '/^\[FAIL\]/ && $0 !~ /SBB validation failed$/ {sub(/^\[FAIL\] /, ""); print}' "$log" >> "$errors"
             fi
             echo '::endgroup::'
           done < "$SBB_LIST"
+
           echo '================================'
           echo 'SBB Validation Summary'
           echo '================================'
@@ -91,129 +120,41 @@ jobs:
           echo "Total SBBs: $total"
           echo "Passed: $passed"
           echo "Failed: $failed"
+          if [[ -s "$errors" ]]; then
+            echo 'Validation Error Details:'
+            cat "$errors"
+          fi
+
+          # GitHub Actions renders this Markdown in the run's Summary tab.
           {
             echo '## SBB Validation Summary'
-            echo "- Total: **$total**"
-            echo "- Passed: **$passed**"
-            echo "- Failed: **$failed**"
+            echo "- Total SBBs: $total"
+            echo "- Passed: $passed"
+            echo "- Failed: $failed"
             echo ''
             echo '| Result | SBB |'
             echo '| --- | --- |'
             while IFS='|' read -r result name; do
               [[ -n "$result" ]] || continue
+              name="${name//|/\|}"
               echo "| $result | $name |"
             done < "$results"
+            echo ''
+            echo '## Validation Error Details'
+            if [[ "$failed" -gt 0 ]]; then
+              echo '```text'
+              if [[ -s "$errors" ]]; then
+                cat "$errors"
+              else
+                echo 'Validation failed; inspect the job log for details.'
+              fi
+              echo '```'
+            else
+              echo 'No validation errors.'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$failed" -gt 0 ]]; then
             echo "::error::$failed SBB validation(s) failed."
             exit 1
           fi
           echo 'All selected SBBs passed validation.'
-
-  add-project-card:
-    name: Add projects.html card
-    # Only runs if every selected SBB passed validate-sbb-directory.sh.
-    needs: check
-    # Same-repo PRs only: fork PRs get a read-only token and can't be pushed to.
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: read
-      pull-requests: read
-    concurrency:
-      group: xplore-project-card-${{ github.event.pull_request.number }}
-      cancel-in-progress: false
-    env:
-      PROJECTS_HTML: projects.html
-      ISSUE_LABEL: sbb-submission
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Checkout PR branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          fetch-depth: 0
-          submodules: false
-          # Pushes made with GITHUB_TOKEN do not trigger workflows, so the card commit
-          # would have no checks. To avoid that, provide ONE of these secrets
-          # (first one found wins; with neither, GITHUB_TOKEN is used):
-          #   XPLORE_DEPLOY_KEY - private half of a write-enabled repo deploy key
-          #   XPLORE_BOT_TOKEN  - PAT / GitHub App token with Contents: write
-          ssh-key: ${{ secrets.XPLORE_DEPLOY_KEY }}
-          token: ${{ secrets.XPLORE_BOT_TOKEN || github.token }}
-
-      - name: Find newly added SBBs and candidate issues
-        id: find
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          added="$RUNNER_TEMP/added-sbbs.txt"
-
-          # Only brand-new submodules (mode 000000 -> 160000). Pointer bumps, e.g. from
-          # Dependabot, must not create cards.
-          git diff --raw --no-renames "$BASE_SHA" HEAD -- software-building-blocks/ |
-            awk '$1 == ":000000" && $2 == "160000" {print $6}' | sort -u > "$added"
-
-          echo 'Newly added SBBs:'; cat "$added"
-          if [[ ! -s "$added" ]]; then
-            echo 'any=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo 'any=true' >> "$GITHUB_OUTPUT"
-
-          # 1) Issues the PR links with "Closes #N".  2) Fallback: every open submission
-          #    issue. add-project-card.py picks the one whose target directory matches.
-          : > "$RUNNER_TEMP/linked.ndjson"
-          for n in $(gh pr view "$PR_NUMBER" --repo "$REPO" \
-                       --json closingIssuesReferences \
-                       --jq '.closingIssuesReferences[].number'); do
-            gh issue view "$n" --repo "$REPO" --json number,body,labels >> "$RUNNER_TEMP/linked.ndjson"
-          done
-          jq -s --arg label "$ISSUE_LABEL" \
-            '[.[] | select(any(.labels[]; .name == $label)) | {number, body}]' \
-            "$RUNNER_TEMP/linked.ndjson" > "$RUNNER_TEMP/linked-issues.json"
-
-          gh issue list --repo "$REPO" --label "$ISSUE_LABEL" --state open \
-            --limit 500 --json number,body > "$RUNNER_TEMP/open-issues.json"
-
-      - name: Generate cards
-        if: steps.find.outputs.any == 'true'
-        run: |
-          set -euo pipefail
-          while IFS= read -r dir; do
-            [[ -n "$dir" ]] || continue
-            echo "::group::Card for $dir"
-            # URL the PR actually registers for this path (no clone needed).
-            key="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
-                   awk -v p="$dir" '$2 == p {print $1}')"
-            [[ -n "$key" ]] || { echo "::error::$dir is not listed in .gitmodules"; exit 1; }
-            url="$(git config -f .gitmodules "${key%.path}.url")"
-            python3 .github/scripts/add-project-card.py \
-              --sbb-dir "$dir" \
-              --submodule-url "$url" \
-              --issues "$RUNNER_TEMP/linked-issues.json" "$RUNNER_TEMP/open-issues.json" \
-              --projects-html "$PROJECTS_HTML"
-            echo '::endgroup::'
-          done < "$RUNNER_TEMP/added-sbbs.txt"
-
-      - name: Commit and push
-        if: steps.find.outputs.any == 'true'
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: |
-          set -euo pipefail
-          if git diff --quiet -- "$PROJECTS_HTML"; then
-            echo 'projects.html already up to date.'
-            exit 0
-          fi
-          git config user.name  'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- "$PROJECTS_HTML"
-          git commit -m 'Add Xplore project card(s) for new SBB submission(s)'
-          git push origin "HEAD:refs/heads/$HEAD_REF"

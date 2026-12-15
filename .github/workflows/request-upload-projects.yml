@@ -1,0 +1,159 @@
+name: "📤 Request Upload Projects"
+on:
+  push:
+    branches: [main]
+    paths: ['software-building-blocks/**']
+  workflow_dispatch:
+    inputs:
+      sbb:
+        description: 'Optional SBB name'
+        required: false
+        type: string
+      before_sha:
+        description: 'Exact parent repository commit before merge'
+        required: false
+        type: string
+      after_sha:
+        description: 'Exact parent repository commit after merge'
+        required: false
+        type: string
+      environment:
+        description: Target R365 environment
+        required: true
+        default: Dev
+        type: choice
+        options: [Dev, UAT, Prod]
+      dry_run:
+        description: Do not publish
+        required: true
+        default: true
+        type: boolean
+      upload_scope:
+        description: All or changed projects
+        required: true
+        default: changed
+        type: choice
+        options: [all, changed]
+# Defaults for automatic push-triggered project updates.
+# Manual workflow_dispatch retains its own selectable inputs and safe dry-run default.
+env:
+  R365_ENVIRONMENT: Dev
+  R365_DRY_RUN: 'false'
+  UPLOAD_SCOPE: changed
+
+permissions:
+  contents: read
+jobs:
+  request-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate comparison SHAs
+        id: commits
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_BEFORE: ${{ inputs.before_sha }}
+          INPUT_AFTER: ${{ inputs.after_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            after="$INPUT_AFTER"
+            before="$INPUT_BEFORE"
+            if [[ -z "$after" && -z "$before" ]]; then
+              after="$PUSH_AFTER"
+              echo '::notice::Manual run without SHAs uses selected ref and its first parent'
+            elif [[ -z "$after" || -z "$before" ]]; then
+              echo '::error::Provide both before_sha and after_sha or neither'; exit 1
+            fi
+          else
+            before="$PUSH_BEFORE"; after="$PUSH_AFTER"
+          fi
+          [[ "$after" =~ ^[0-9a-fA-F]{40}$ ]] || { echo '::error::Invalid after SHA'; exit 1; }
+          if [[ -n "$before" ]]; then
+            [[ "$before" =~ ^[0-9a-fA-F]{40}$ ]] || { echo '::error::Invalid before SHA'; exit 1; }
+          fi
+          echo "after=$after" >> "$GITHUB_OUTPUT"
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ steps.commits.outputs.after }}
+          submodules: false
+      - name: Discover affected SBBs and changed projects
+        id: discover
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ steps.commits.outputs.before }}
+          AFTER: ${{ steps.commits.outputs.after }}
+          INPUT_SBB: ${{ inputs.sbb }}
+          SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_scope || env.UPLOAD_SCOPE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BEFORE" ]]; then
+            BEFORE=$(git rev-parse "$AFTER^")
+          fi
+          git cat-file -e "$BEFORE^{commit}"
+          git cat-file -e "$AFTER^{commit}"
+          echo "[COMPARE] before=$BEFORE after=$AFTER"
+          echo "before=$BEFORE" >> "$GITHUB_OUTPUT"
+          if [[ -n "$INPUT_SBB" ]]; then
+            [[ "$INPUT_SBB" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$INPUT_SBB" != *'..'* ]] || exit 1
+            printf 'software-building-blocks/%s\n' "$INPUT_SBB" > /tmp/candidates
+          elif [[ "$EVENT" == workflow_dispatch && "$SCOPE" == all ]]; then
+            git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' > /tmp/candidates
+          else
+            git diff --name-only "$BEFORE" "$AFTER" | awk -F/ '$1=="software-building-blocks" && NF>=2 {print $1 "/" $2}' | sort -u > /tmp/candidates
+          fi
+          : > /tmp/eligible
+          while IFS= read -r sbb_path; do
+            [[ -n "$sbb_path" ]] || continue
+            python3 .github/scripts/detect-project-changes.py --sbb "$sbb_path" --before "$BEFORE" --after "$AFTER" --output /tmp/selected.json
+            if [[ -s /tmp/selected.json && "$(cat /tmp/selected.json)" != '[]' ]]; then
+              echo "$sbb_path" >> /tmp/eligible
+              echo "[DISPATCH] $sbb_path projects=$(cat /tmp/selected.json)"
+            else
+              echo "[SKIP] $sbb_path: no changed projects"
+            fi
+          done < /tmp/candidates
+          echo 'paths<<EOF' >> "$GITHUB_OUTPUT"
+          cat /tmp/eligible >> "$GITHUB_OUTPUT"
+          echo 'EOF' >> "$GITHUB_OUTPUT"
+          {
+            echo '## R365 project preflight'
+            echo "- Before: \`$BEFORE\`"
+            echo "- After: \`$AFTER\`"
+            echo 'Eligible SBBs:'
+            cat /tmp/eligible
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Create private repository access token
+        if: steps.discover.outputs.paths != ''
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.R365_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.R365_GITHUB_APP_PRIVATE_KEY }}
+          owner: renesas
+          repositories: r365_upload_script
+      - name: Dispatch private R365 uploader
+        if: steps.discover.outputs.paths != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PATHS: ${{ steps.discover.outputs.paths }}
+          BEFORE: ${{ steps.discover.outputs.before }}
+          AFTER: ${{ steps.commits.outputs.after }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || env.R365_ENVIRONMENT }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.dry_run) || env.R365_DRY_RUN }}
+          SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_scope || env.UPLOAD_SCOPE }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            jq -n --arg repo "$REPO" --arg path "$path" --arg before "$BEFORE" --arg after "$AFTER" --arg environment "$ENVIRONMENT" --arg dry "$DRY_RUN" --arg scope "$SCOPE" '{event_type:"r365-project-upload",client_payload:{source_repository:$repo,sbb_path:$path,before_sha:$before,source_sha:$after,source_ref:"main",environment:$environment,dry_run:$dry,upload_scope:$scope}}' > /tmp/dispatch.json
+            gh api --method POST /repos/renesas/r365_upload_script/dispatches --input /tmp/dispatch.json
+            echo "[REQUESTED] $path before=$BEFORE after=$AFTER environment=$ENVIRONMENT dry_run=$DRY_RUN"
+          done <<< "$PATHS"
