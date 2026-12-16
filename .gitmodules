@@ -72,7 +72,7 @@
 	branch = release
 [submodule "doc-modes"]
 	url = https://github.com/renesas/doc-modes
-	path = software-building-blocks/doc-modes.
+	path = software-building-blocks/doc-modes
 	branch = release
 [submodule "elc-gpt"]
 	url = https://github.com/renesas/elc-gpt
@@ -173,6 +173,7 @@
 [submodule "rtc-calendar-alarm"]
 	url = https://github.com/renesas/rtc-calendar-alarm
 	path = software-building-blocks/rtc-calendar-alarm
+	branch = release
 [submodule "rtc-logger"]
 	url = https://github.com/renesas/rtc-logger
 	path = software-building-blocks/rtc-logger
@@ -227,8 +228,8 @@
 	branch = public-main
 [submodule "spi-display"]
 	url = https://github.com/renesas/spi-display
-	path = software-building-blocks/spi-display.
-	branch = release
+	path = software-building-blocks/spi-display
+	branch = public-main
 [submodule "spi-dtc-loopback"]
 	url = https://github.com/renesas/spi-dtc-loopback
 	path = software-building-blocks/spi-dtc-loopback
