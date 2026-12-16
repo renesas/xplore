@@ -61,6 +61,8 @@ def main():
  with (out/'candidates.csv').open('w',newline='') as f:
   w=csv.DictWriter(f,fieldnames=['sbb','path','repository_url','branch','pinned_sha','candidate_sha','date','subject','status','request_url']);w.writeheader();w.writerows(rows)
  lines=['# SBB Candidate Updates Dashboard','','Discovery does not approve releases. Contributors select the exact SHA; maintainers manually merge validated PRs.','',f'Candidates: {len(rows)} | Previously merged excluded: {removed} | Unchanged SBBs: {unchanged} | Scan warnings: {len(errors)}','','| SBB | Xplore SHA | Candidate SHA | Commit | Status | Request |','|---|---|---|---|---|---|']
+ # GitHub Issues requires the header and separator to have the same six columns.
+ assert lines[-2].count('|') == lines[-1].count('|') == 7
  for row in rows[:150]:
   subject=row['subject'].replace('|','/').replace('\n',' ')[:70]
   commiturl=f"{row['repository_url']}/commit/{row['candidate_sha']}"
