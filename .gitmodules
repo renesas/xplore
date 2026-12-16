@@ -1,210 +1,278 @@
 [submodule "acmphs-voltage-comparator"]
 	url = https://github.com/renesas/acmphs-voltage-comparator
 	path = software-building-blocks/acmphs-voltage-comparator
+	branch = release
 [submodule "adc-gpt-periodic-sampling"]
 	url = https://github.com/renesas/adc-gpt-periodic-sampling
 	path = software-building-blocks/adc-gpt-periodic-sampling
+	branch = release
 [submodule "adc-single-cont-scan"]
 	url = https://github.com/renesas/adc-single-cont-scan
 	path = software-building-blocks/adc-single-cont-scan
+	branch = release
 [submodule "adc-tau-interval-sampling"]
 	url = https://github.com/renesas/adc-tau-interval-sampling
 	path = software-building-blocks/adc-tau-interval-sampling
+	branch = release
 [submodule "agt-periodic-one-shot"]
 	url = https://github.com/renesas/agt-periodic-one-shot
 	path = software-building-blocks/agt-periodic-one-shot
+	branch = release
 [submodule "audio-playback-pwm"]
 	url = https://github.com/renesas/audio-playback-pwm
 	path = software-building-blocks/audio-playback-pwm
+	branch = release
 [submodule "baremetal-user-defined-isr"]
 	url = https://github.com/renesas/baremetal-user-defined-isr
 	path = software-building-blocks/baremetal-user-defined-isr
+	branch = release
 [submodule "bb-uart-tx"]
 	url = https://github.com/renesas/bb-uart-tx
 	path = software-building-blocks/bb-uart-tx
+	branch = public-main
 [submodule "ble-beacon-broadcast"]
 	url = https://github.com/renesas/ble-beacon-broadcast
 	path = software-building-blocks/ble-beacon-broadcast
+	branch = public-main
 [submodule "cac_clock_freq_accuracy"]
 	url = https://github.com/renesas/cac_clock_freq_accuracy
 	path = software-building-blocks/cac_clock_freq_accuracy
+	branch = release
 [submodule "can-fd-two-board-comm"]
 	url = https://github.com/renesas/can-fd-two-board-comm
 	path = software-building-blocks/can-fd-two-board-comm
+	branch = release
 [submodule "ceu-image-capture-store"]
 	url = https://github.com/renesas/ceu-image-capture-store
 	path = software-building-blocks/ceu-image-capture-store
+	branch = release
 [submodule "cplusplus-adc-scan"]
 	url = https://github.com/renesas/cplusplus-adc-scan
 	path = software-building-blocks/cplusplus-adc-scan
+	branch = release
 [submodule "crc-normal-snoop_modes"]
 	url = https://github.com/renesas/crc-normal-snoop_modes
 	path = software-building-blocks/crc-normal-snoop_modes
+	branch = release
 [submodule "dac-agt-periodic-signal-generator"]
 	url = https://github.com/renesas/dac-agt-periodic-signal-generator
 	path = software-building-blocks/dac-agt-periodic-signal-generator
+	branch = release
 [submodule "dac12-adc-output"]
 	url = https://github.com/renesas/dac12-adc-output
 	path = software-building-blocks/dac12-adc-output
+	branch = release
 [submodule "dma-spi"]
 	url = https://github.com/renesas/dma-spi
 	path = software-building-blocks/dma-spi
+	branch = release
 [submodule "dmac-agt-gpt-databuffer"]
 	url = https://github.com/renesas/dmac-agt-gpt-databuffer
 	path = software-building-blocks/dmac-agt-gpt-databuffer
+	branch = release
 [submodule "doc-modes"]
 	url = https://github.com/renesas/doc-modes
-	path = software-building-blocks/doc-modes
+	path = software-building-blocks/doc-modes.
+	branch = release
 [submodule "elc-gpt"]
 	url = https://github.com/renesas/elc-gpt
 	path = software-building-blocks/elc-gpt
+	branch = release
 [submodule "flash-hp-codeflash-dataflash"]
 	url = https://github.com/renesas/flash-hp-codeflash-dataflash
 	path = software-building-blocks/flash-hp-codeflash-dataflash
+	branch = release
 [submodule "flash-lp-codeflash-dataflash"]
 	url = https://github.com/renesas/flash-lp-codeflash-dataflash
 	path = software-building-blocks/flash-lp-codeflash-dataflash
+	branch = release
 [submodule "gpio-debounce"]
 	url = https://github.com/renesas/gpio-debounce
 	path = software-building-blocks/gpio-debounce
+	branch = public-main
 [submodule "gpt-input-capture-periodic"]
 	url = https://github.com/renesas/gpt-input-capture-periodic
 	path = software-building-blocks/gpt-input-capture-periodic
+	branch = release
 [submodule "gpt-periodic-pwm-oneshot"]
 	url = https://github.com/renesas/gpt-periodic-pwm-oneshot
 	path = software-building-blocks/gpt-periodic-pwm-oneshot
+	branch = release
 [submodule "greenpak-i2c"]
 	url = https://github.com/renesas/greenpak-i2c
 	path = software-building-blocks/greenpak-i2c
+	branch = public-main
 [submodule "i2c-control-interrupt-driven"]
 	url = https://github.com/renesas/i2c-control-interrupt-driven
 	path = software-building-blocks/i2c-control-interrupt-driven
+	branch = public-main
 [submodule "i2c-poll-mode-controller"]
 	url = https://github.com/renesas/i2c-poll-mode-controller
 	path = software-building-blocks/i2c-poll-mode-controller
+	branch = release
 [submodule "icu-ext-irq"]
 	url = https://github.com/renesas/icu-ext-irq
 	path = software-building-blocks/icu-ext-irq
+	branch = release
 [submodule "iic-master-pmodacl"]
 	url = https://github.com/renesas/iic-master-pmodacl
 	path = software-building-blocks/iic-master-pmodacl
+	branch = release
 [submodule "iic-slave-iic-master-loopback"]
 	url = https://github.com/renesas/iic-slave-iic-master-loopback
 	path = software-building-blocks/iic-slave-iic-master-loopback
+	branch = release
 [submodule "iwdt-gpt"]
 	url = https://github.com/renesas/iwdt-gpt
 	path = software-building-blocks/iwdt-gpt
+	branch = release
 [submodule "low-power-modes"]
 	url = https://github.com/renesas/low-power-modes
 	path = software-building-blocks/low-power-modes
+	branch = release
 [submodule "lvd-reset-interrupts"]
 	url = https://github.com/renesas/lvd-reset-interrupts
 	path = software-building-blocks/lvd-reset-interrupts
+	branch = release
 [submodule "MQTT-DA16600"]
 	url = https://github.com/renesas/MQTT-DA16600
 	path = software-building-blocks/MQTT-DA16600
+	branch = public-main
 [submodule "multiple-clock-output"]
 	url = https://github.com/renesas/multiple-clock-output
 	path = software-building-blocks/multiple-clock-output
+	branch = release
 [submodule "netx-duo-wifi"]
 	url = https://github.com/renesas/netx-duo-wifi
 	path = software-building-blocks/netx-duo-wifi
+	branch = release
 [submodule "nfc-card-reader"]
 	url = https://github.com/renesas/nfc-card-reader
 	path = software-building-blocks/nfc-card-reader
+	branch = public-main
 [submodule "nfc-card-writer"]
 	url = https://github.com/renesas/nfc-card-writer
 	path = software-building-blocks/nfc-card-writer
+	branch = public-main
 [submodule "nfc_doorlock_demo"]
 	url = https://github.com/renesas/nfc_doorlock_demo
 	path = software-building-blocks/nfc_doorlock_demo
+	branch = release
 [submodule "ota-firmware-update-over-ble"]
 	url = https://github.com/renesas/ota-firmware-update-over-ble
 	path = software-building-blocks/ota-firmware-update-over-ble
+	branch = public-main
 [submodule "poeg-acmphs-input-api"]
 	url = https://github.com/renesas/poeg-acmphs-input-api
 	path = software-building-blocks/poeg-acmphs-input-api
+	branch = release
 [submodule "pwm-servo"]
 	url = https://github.com/renesas/pwm-servo
 	path = software-building-blocks/pwm-servo
+	branch = public-main
 [submodule "rtc-calendar-alarm"]
 	url = https://github.com/renesas/rtc-calendar-alarm
 	path = software-building-blocks/rtc-calendar-alarm
 [submodule "rtc-logger"]
 	url = https://github.com/renesas/rtc-logger
 	path = software-building-blocks/rtc-logger
+	branch = public-main
 [submodule "sau-i2c-master-pmodacl"]
 	url = https://github.com/renesas/sau-i2c-master-pmodacl
 	path = software-building-blocks/sau-i2c-master-pmodacl
+	branch = release
 [submodule "sau-spi-master-digital-thermometer"]
 	url = https://github.com/renesas/sau-spi-master-digital-thermometer
 	path = software-building-blocks/sau-spi-master-digital-thermometer
+	branch = release
 [submodule "sau-spi-slave-two-boards"]
 	url = https://github.com/renesas/sau-spi-slave-two-boards
 	path = software-building-blocks/sau-spi-slave-two-boards
+	branch = release
 [submodule "sau-uart-serial-comm"]
 	url = https://github.com/renesas/sau-uart-serial-comm
 	path = software-building-blocks/sau-uart-serial-comm
+	branch = release
 [submodule "sci-i2c-master-pmodacl"]
 	url = https://github.com/renesas/sci-i2c-master-pmodacl
 	path = software-building-blocks/sci-i2c-master-pmodacl
+	branch = release
 [submodule "sci-i2c-master-slave-loopback"]
 	url = https://github.com/renesas/sci-i2c-master-slave-loopback
 	path = software-building-blocks/sci-i2c-master-slave-loopback
+	branch = release
 [submodule "sci-spi-digital-thermometer"]
 	url = https://github.com/renesas/sci-spi-digital-thermometer
 	path = software-building-blocks/sci-spi-digital-thermometer
+	branch = release
 [submodule "sci-uart-serial-comm"]
 	url = https://github.com/renesas/sci-uart-serial-comm
 	path = software-building-blocks/sci-uart-serial-comm
+	branch = release
 [submodule "segger-rtt-logger"]
 	url = https://github.com/renesas/segger-rtt-logger
 	path = software-building-blocks/segger-rtt-logger
+	branch = public-main
 [submodule "sensor-data-transmission-over-ble"]
 	url = https://github.com/renesas/sensor-data-transmission-over-ble
 	path = software-building-blocks/sensor-data-transmission-over-ble
+	branch = public-main
 [submodule "smbus-gpt-digital-thermometer"]
 	url = https://github.com/renesas/smbus-gpt-digital-thermometer
 	path = software-building-blocks/smbus-gpt-digital-thermometer
+	branch = release
 [submodule "smooth-lighting"]
 	url = https://github.com/renesas/smooth-lighting
 	path = software-building-blocks/smooth-lighting
+	branch = public-main
 [submodule "spi-display"]
 	url = https://github.com/renesas/spi-display
-	path = software-building-blocks/spi-display
+	path = software-building-blocks/spi-display.
+	branch = release
 [submodule "spi-dtc-loopback"]
 	url = https://github.com/renesas/spi-dtc-loopback
 	path = software-building-blocks/spi-dtc-loopback
+	branch = release
 [submodule "ssi-sine-wave-loopback"]
 	url = https://github.com/renesas/ssi-sine-wave-loopback
 	path = software-building-blocks/ssi-sine-wave-loopback
+	branch = release
 [submodule "stdio"]
 	url = https://github.com/renesas/stdio
 	path = software-building-blocks/stdio
+	branch = release
 [submodule "tau-timer-pulse-width"]
 	url = https://github.com/renesas/tau-timer-pulse-width
 	path = software-building-blocks/tau-timer-pulse-width
+	branch = release
 [submodule "tml-modes"]
 	url = https://github.com/renesas/tml-modes
 	path = software-building-blocks/tml-modes
+	branch = release
 [submodule "uarta-serial-comm"]
 	url = https://github.com/renesas/uarta-serial-comm
 	path = software-building-blocks/uarta-serial-comm
+	branch = release
 [submodule "ulpt-periodic-oneshot"]
 	url = https://github.com/renesas/ulpt-periodic-oneshot
 	path = software-building-blocks/ulpt-periodic-oneshot
+	branch = release
 [submodule "vee-flash-read-write-format"]
 	url = https://github.com/renesas/vee-flash-read-write-format
 	path = software-building-blocks/vee-flash-read-write-format
+	branch = release
 [submodule "wdt-gpt"]
 	url = https://github.com/renesas/wdt-gpt
 	path = software-building-blocks/wdt-gpt
+	branch = release
 [submodule "wifi-on-chip-http-client"]
 	url = https://github.com/renesas/wifi-on-chip-http-client
 	path = software-building-blocks/wifi-on-chip-http-client
+	branch = release
 [submodule "wifi-silexpmod"]
 	url = https://github.com/renesas/wifi-silexpmod
 	path = software-building-blocks/wifi-silexpmod
+	branch = release
 [submodule "software-building-blocks/i2c-poll-mode-test"]
 	path = software-building-blocks/i2c-poll-mode-test
 	url = https://github.com/renesas/i2c-poll-mode-test.git
