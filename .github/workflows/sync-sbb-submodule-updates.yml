@@ -23,7 +23,7 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
@@ -42,12 +42,6 @@ jobs:
         run: |
           python3 .github/scripts/build-sbb-candidates.py
           cat "$CANDIDATE_DIR/dashboard.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload complete inventory
-        uses: actions/upload-artifact@v7
-        with:
-          name: sbb-candidate-shas
-          path: ${{ runner.temp }}/sbb-candidates/
-          retention-days: 30
       - name: Publish dashboard issue
         if: inputs.sbb == ''
         env:
