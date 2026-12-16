@@ -1,10 +1,13 @@
+# Xplore SBB commit updates are discovered by the custom SBB scan workflow.
+# Contributors request exact SHAs and maintainers approve updates.
+# Do not add a gitsubmodule ecosystem entry here: it would create duplicate PRs.
 version: 2
 updates:
-  - package-ecosystem: "gitsubmodule"
+  - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "cron"
-      cronjob: "0 9 * * *"
-    cooldown:
-      default-days: 0
-    open-pull-requests-limit: 1002
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 5
